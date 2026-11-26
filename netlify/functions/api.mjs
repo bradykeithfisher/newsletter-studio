@@ -238,6 +238,17 @@ export async function handle(req, store) {
     return json({ ...r.summary, photosCopied: photos.copied, photosFailed: photos.failed });
   }
 
+  /* ---------- Signed Cloudinary upload for big calendar videos (uses IMPORT_KEY) ---------- */
+  if (route === "video-sign" && req.method === "POST") {
+    const want = env("IMPORT_KEY"), got = req.headers.get("x-import-key") || "";
+    const a = Buffer.from(want || "-"), b = Buffer.from(got);
+    if (!want || !(a.length === b.length && timingSafeEqual(a, b))) return json({ error: "Wrong import key." }, 401);
+    const cloudName = env("CLOUDINARY_CLOUD_NAME"), apiKey = env("CLOUDINARY_API_KEY"), secret = env("CLOUDINARY_API_SECRET");
+    if (!cloudName || !apiKey || !secret) return json({ error: "Cloudinary isn't connected in the newsletter studio." }, 503);
+    const params = { folder: "calendar-videos", timestamp: Math.floor(Date.now() / 1000) };
+    return json({ cloudName, apiKey, ...params, signature: cloudinarySignature(params, secret) });
+  }
+
   if (!env("STUDIO_PASSWORD")) return json({ error: "The studio password hasn't been set up yet. Add STUDIO_PASSWORD in Netlify's environment variables, then redeploy." }, 503);
   if (!passwordOk(req)) return json({ error: "That password isn't right." }, 401);
 
